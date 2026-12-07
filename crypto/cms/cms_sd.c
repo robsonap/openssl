@@ -493,6 +493,34 @@ static const char *cms_mdless_signing(EVP_PKEY *pkey)
     return NULL;
 }
 
+/*
+ * Some key types mandate the digest algorithm of the SignerInfo, e.g.
+ * RFC 8419 requires id-sha512 for Ed25519 with or without signed attributes.
+ * Reject a SignerInfo that uses any other digest algorithm.
+ */
+static int cms_check_mandatory_md(const CMS_SignerInfo *si)
+{
+    unsigned int i;
+    int attrs = CMS_signed_get_attr_count(si) >= 0;
+    int md_nid;
+
+    for (i = 0; key2data[i].name != NULL; i++) {
+        if (EVP_PKEY_is_a(si->pkey, key2data[i].name))
+            break;
+    }
+    if (key2data[i].name == NULL)
+        return 1;
+    if (attrs ? !key2data[i].md_a_must : !key2data[i].noattr_md_a_must)
+        return 1;
+    md_nid = attrs ? key2data[i].md_nid : key2data[i].noattr_md_nid;
+    if (OBJ_obj2nid(si->digestAlgorithm->algorithm) != md_nid) {
+        ERR_raise_data(ERR_LIB_CMS, CMS_R_DIGEST_NOT_ALLOWED_FOR_KEY,
+            "%s requires %s", key2data[i].name, OBJ_nid2sn(md_nid));
+        return 0;
+    }
+    return 1;
+}
+
 static EVP_MD *ossl_cms_get_default_md(const CMS_CTX *ctx, EVP_PKEY *pk, int *md_a_must)
 {
     EVP_MD *md = NULL;
@@ -1443,6 +1471,9 @@ int CMS_SignerInfo_verify_ex(CMS_SignerInfo *si, BIO *chain, BIO *data)
         ERR_raise(ERR_LIB_CMS, ERR_R_EVP_LIB);
         goto err;
     }
+    if (si->pkey != NULL && !cms_check_mandatory_md(si))
+        goto err;
+
     /* If we have any signed attributes look for messageDigest value */
     if (CMS_signed_get_attr_count(si) >= 0) {
         os = CMS_signed_get0_data_by_OBJ(si,

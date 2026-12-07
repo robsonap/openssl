@@ -33,6 +33,11 @@ OpenSSL 4.2
 
 ### Changes between 4.1 and 4.2 [xx XXX xxxx]
 
+ * CMS signature verification now rejects an Ed25519 SignerInfo whose
+   digestAlgorithm is not SHA-512, as required by RFC 8419.
+
+   *Robson Pereira*
+
  * Added parameter name pointers for faster `OSSL_PARAM` decoding.
 
    *Dr Paul Dale*

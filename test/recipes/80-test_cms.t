@@ -56,7 +56,7 @@ my ($no_des, $no_dh, $no_dsa, $no_ec, $no_ec2m, $no_rc2, $no_zlib)
 
 $no_rc2 = 1 if disabled("legacy");
 
-plan tests => 44;
+plan tests => 45;
 
 subtest "CMS operation option validation" => sub {
     plan tests => 5;
@@ -1626,6 +1626,29 @@ subtest "EdDSA tests for CMS" => sub {
         ok(run(app(["openssl", "cms", @prov, "-verify", "-in", $sig1,
                     "-CAfile", $crt1, "-content", $smcont])),
            "accept CMS verify with Ed25519");
+    }
+};
+
+subtest "Ed25519 with a digest other than SHA-512 (RFC 8419)" => sub {
+    plan tests => 2;
+
+    SKIP: {
+        skip "ECX (EdDSA) is not supported in this build", 2
+            if disabled("ecx");
+
+        my $crt1 = srctop_file("test", "certs", "root-ed25519.pem");
+
+        ok(!run(app(["openssl", "cms", @prov, "-verify",
+                     "-inform", "PEM",
+                     "-in", data_file("ed25519_sha256_attr.cms"),
+                     "-CAfile", $crt1, "-content", $smcont])),
+           "reject CMS verify with Ed25519 and SHA-256 with signed attributes");
+
+        ok(!run(app(["openssl", "cms", @prov, "-verify",
+                     "-inform", "PEM",
+                     "-in", data_file("ed25519_sha256_noattr.cms"),
+                     "-CAfile", $crt1, "-content", $smcont])),
+           "reject CMS verify with Ed25519 and SHA-256 without signed attributes");
     }
 };
 
